@@ -1,17 +1,17 @@
-use std::io::Read;
-
 use anyhow::{Context, Result, anyhow, ensure};
 use signed_note::{Note, StandardVerifier, Verifier, VerifierList};
 use tlog_tiles::{Checkpoint, EMPTY_HASH};
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 // Match signed_note's parser limit before buffering the response.
 const MAX_CHECKPOINT_BYTES: u64 = 1_000_000;
 
-pub fn read_checkpoint(source: impl Read) -> Result<Vec<u8>> {
+pub async fn read_checkpoint(source: impl AsyncRead + Unpin) -> Result<Vec<u8>> {
     let mut raw = Vec::new();
     source
         .take(MAX_CHECKPOINT_BYTES + 1)
         .read_to_end(&mut raw)
+        .await
         .context("read checkpoint")?;
     ensure!(
         raw.len() as u64 <= MAX_CHECKPOINT_BYTES,
@@ -45,6 +45,17 @@ pub fn verify_checkpoint(raw: &[u8], public_key: &str) -> Result<Checkpoint> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn enforces_checkpoint_size_limit() -> Result<()> {
+        let limit = MAX_CHECKPOINT_BYTES as usize;
+        let raw = vec![0; limit + 1];
+
+        assert_eq!(read_checkpoint(&raw[..limit]).await?, &raw[..limit]);
+        let error = read_checkpoint(raw.as_slice()).await.unwrap_err();
+        assert_eq!(error.to_string(), "checkpoint is too large");
+        Ok(())
+    }
 
     #[test]
     fn verifies_tessera_checkpoint_and_rejects_tampering() -> Result<()> {
