@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"translog-nix/src/logs"
-	"translog-nix/src/narinfo"
+	"translog-nix/logs"
+	"translog-nix/narinfo"
 )
 
 var storePathPattern = regexp.MustCompile(`^/nix/store/([0-9abcdfghijklmnpqrsvwxyz]{32})-[a-zA-Z0-9+._=?-]+$`)

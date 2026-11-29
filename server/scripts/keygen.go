@@ -11,7 +11,7 @@ import (
 
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "Usage: go run ./scripts/keygen.go <signer-name>")
+		fmt.Fprintln(os.Stderr, "Usage: go run ./server/scripts <signer-name> (from the repository root)")
 		os.Exit(2)
 	}
 

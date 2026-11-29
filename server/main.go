@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"translog-nix/src/narinfo"
+	"translog-nix/narinfo"
 )
 
 func main() {
