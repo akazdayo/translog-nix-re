@@ -14,7 +14,7 @@ impl FromStr for StorePathHash {
     type Err = InvalidStorePathHash;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        const NIX_BASE32: &[u8] = b"0123456789abcdfghijklmnpqrsvwxyz";
+        const NIX_BASE32: &'static [u8; 32] = b"0123456789abcdfghijklmnpqrsvwxyz";
 
         if value.len() != 32 || !value.bytes().all(|byte| NIX_BASE32.contains(&byte)) {
             return Err(InvalidStorePathHash);
