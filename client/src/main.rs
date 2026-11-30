@@ -1,4 +1,6 @@
 mod checkpoints;
+mod proxy;
+mod store_path_hash;
 
 use std::{io, path::PathBuf};
 
