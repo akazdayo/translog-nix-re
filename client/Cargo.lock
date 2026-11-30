@@ -1704,6 +1704,7 @@ dependencies = [
  "futures-util",
  "reqwest",
  "signed_note",
+ "thiserror 2.0.21",
  "tlog_tiles",
  "tokio",
  "tokio-util",

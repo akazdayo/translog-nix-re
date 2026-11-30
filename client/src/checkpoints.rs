@@ -6,9 +6,20 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 // Match signed_note's parser limit before buffering the response.
 const MAX_CHECKPOINT_BYTES: u64 = 1_000_000;
 
-pub async fn read_checkpoint(source: impl AsyncRead + Unpin) -> Result<Vec<u8>> {
+pub async fn load_checkpoint(
+    source: impl AsyncRead + Unpin,
+    public_key: &str,
+) -> Result<Checkpoint> {
+    let buffer = read_checkpoint(source).await?;
+    Ok(verify_checkpoint(&buffer, public_key).unwrap())
+}
+
+async fn read_checkpoint<R>(reader: R) -> Result<Vec<u8>>
+where
+    R: AsyncRead + Unpin,
+{
     let mut raw = Vec::new();
-    source
+    reader
         .take(MAX_CHECKPOINT_BYTES + 1)
         .read_to_end(&mut raw)
         .await
@@ -20,7 +31,7 @@ pub async fn read_checkpoint(source: impl AsyncRead + Unpin) -> Result<Vec<u8>> 
     Ok(raw)
 }
 
-pub fn verify_checkpoint(raw: &[u8], public_key: &str) -> Result<Checkpoint> {
+fn verify_checkpoint(raw: &[u8], public_key: &str) -> Result<Checkpoint> {
     let verifier = StandardVerifier::new(public_key.trim())
         .with_context(|| format!("parse log public key: {}", public_key))?;
     let expected_origin = verifier.name().to_owned();
