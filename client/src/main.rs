@@ -1,4 +1,4 @@
-mod checkpoints;
+mod log;
 mod proxy;
 mod store_path_hash;
 
