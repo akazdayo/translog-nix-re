@@ -10,6 +10,12 @@ pub struct StorePathHash(String);
 #[error("invalid Nix store path hash")]
 pub struct InvalidStorePathHash;
 
+impl StorePathHash {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl FromStr for StorePathHash {
     type Err = InvalidStorePathHash;
 

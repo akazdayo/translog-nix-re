@@ -5,6 +5,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use axum::Json;
+use nix_narinfo::NarInfo;
 use reqwest::Url;
 use serde::Deserialize;
 use signed_note::Note;
@@ -82,41 +83,41 @@ fn find_in_bundle(mut bytes: &[u8], width: u64, hash: &StorePathHash) -> Result<
         // `bytes` は未処理の部分を指すスライス。ここで次のエントリの長さフィールドまで進める。
         bytes = tail;
         let Json(entry) = Json::<LogEntry>::from_bytes(entry)?;
-        // Go サーバーが正規化した NarInfo は `StorePath:`、`URL:` の順に並ぶ。
-        let (store_line, rest) = entry
-            .narinfo
-            .split_once('\n')
-            .context("missing StorePath")?;
+        let narinfo: NarInfo = entry.narinfo.parse().context("parse NarInfo")?;
         // リクエストのキーは `<hash>.narinfo` のハッシュ部分なので、StorePath の名前部分は比較しない。
-        let (entry_hash, _) = store_line
-            .strip_prefix("StorePath: /nix/store/")
-            .and_then(|path| path.split_once('-'))
-            .context("invalid StorePath")?;
-        if entry_hash.parse::<StorePathHash>()? != *hash {
+        let basename = narinfo.store_path().to_basename();
+        if basename.split_once('-').map(|(digest, _)| digest) != Some(hash.as_str()) {
             continue;
         }
 
-        let (url_line, rest) = rest.split_once('\n').context("missing NAR URL")?;
-        let url = url_line
-            .strip_prefix("URL: ")
-            .filter(|url| !url.trim().is_empty())
-            .context("missing NAR URL")?;
         // Nix が上流から NAR を直接取得できるよう絶対 URL にする。末尾の `/` で上流のサブパスを維持する。
         // たとえば `https://cache.example/subdir/` を基準にすると、`nar/foo.nar` は `/subdir/nar/foo.nar` になる。
         let base = Url::parse(&format!("{}/", entry.cache_url.trim_end_matches('/')))?;
-        let url = base.join(url)?;
+        let url = base.join(narinfo.url())?;
         ensure!(
             matches!(url.scheme(), "http" | "https")
                 && url.username().is_empty()
                 && url.password().is_none(),
             "NAR URL must be HTTP(S) without credentials"
         );
-        // `NarHash` や署名など、URL 以外のフィールドはログに記録されたまま返す。
-        return Ok(Some(format!("{store_line}\nURL: {url}\n{rest}")));
+        return Ok(Some(rewrite_nar_url(&entry.narinfo, &url)));
     }
     // 一致せず最後まで走査した場合は、想定件数を読み終えて余分なデータがないことも確認する。
     ensure!(bytes.is_empty(), "extra bytes in entry bundle");
     Ok(None)
+}
+
+fn rewrite_nar_url(original: &str, absolute_url: &Url) -> String {
+    // `NarHash` や署名など、URL 以外のフィールドはログに記録されたまま返す。
+    let mut response = String::new();
+    for line in original.split_inclusive('\n') {
+        if line.starts_with("URL:") {
+            response.push_str(&format!("URL: {absolute_url}\n"));
+        } else {
+            response.push_str(line);
+        }
+    }
+    response
 }
 
 #[cfg(test)]
@@ -127,11 +128,12 @@ mod tests {
     fn returns_first_matching_narinfo_with_absolute_url() -> Result<()> {
         let hash = "0123456789abcdfghijklmnpqrsvwxyz";
         let other_hash = "00000000000000000000000000000000";
+        let nar_hash = "sha256:0000000000000000000000000000000000000000000000000000";
         let mut bundle = Vec::new();
         // 別のハッシュは飛ばし、同じハッシュの2件目より1件目を優先することを確認する。
         for (hash, nar) in [(other_hash, "other"), (hash, "first"), (hash, "later")] {
             let json = format!(
-                r#"{{"cache_url":"https://cache.example/subdir","narinfo":"StorePath: /nix/store/{hash}-test\nURL: nar/{nar}.nar\nNarHash: sha256:{nar}\n"}}"#
+                r#"{{"cache_url":"https://cache.example/subdir","narinfo":"URL: nar/{nar}.nar\nNarHash: {nar_hash}\nStorePath: /nix/store/{hash}-test\nNarSize: 1\nX-Note:  keep as-is\n"}}"#
             );
             bundle.extend_from_slice(&(json.len() as u16).to_be_bytes());
             bundle.extend_from_slice(json.as_bytes());
@@ -141,7 +143,7 @@ mod tests {
             narinfo.as_deref(),
             Some(
                 format!(
-                    "StorePath: /nix/store/{hash}-test\nURL: https://cache.example/subdir/nar/first.nar\nNarHash: sha256:first\n"
+                    "URL: https://cache.example/subdir/nar/first.nar\nNarHash: {nar_hash}\nStorePath: /nix/store/{hash}-test\nNarSize: 1\nX-Note:  keep as-is\n"
                 )
                 .as_str()
             )

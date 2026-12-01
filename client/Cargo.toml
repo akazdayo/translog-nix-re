@@ -8,6 +8,7 @@ anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3", default-features = false }
+nix-narinfo = "0.4.0"
 reqwest = { version = "0.13.5", features = ["stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
 signed_note = "0.2.0"
